@@ -26,6 +26,9 @@ On macOS, it has a few disadvantages compared to Time Machine - in particular it
 	                        not be managed by the script - in particular they will not be
 	                        automatically deleted.
 	                        Default: /home/backuper/.rsync_tmbackup
+	 --log-to-destination   Set the log file directory to the destination directory. If this flag
+	                        is set, generated files will not be managed by the script - in particular
+				they will not be automatically deleted.
 	 --strategy             Set the expiration strategy. Default: "1:1 30:7 365:30" means after one
 	                        day, keep one backup per day. After 30 days, keep one backup every 7 days.
 	                        After 365 days keep one backup every 30 days.
@@ -85,7 +88,7 @@ Before the first interval (i.e. by default within the first 24h) it is implied t
 
 ## Exclusion file
 
-An optional exclude file can be provided as a third parameter. It should be compatible with the `--exclude-from` parameter of rsync. See [this tutorial](https://sites.google.com/site/rsync2u/home/rsync-tutorial/the-exclude-from-option) for more information.
+An optional exclude file can be provided as a third parameter. It should be compatible with the `--exclude-from` parameter of rsync. See [this tutorial](https://web.archive.org/web/20230126121643/https://sites.google.com/site/rsync2u/home/rsync-tutorial/the-exclude-from-option) for more information.
 
 ## Built-in lock
 
@@ -121,7 +124,7 @@ The script creates a backup in a regular directory so you can simply copy the fi
 
 The MIT License (MIT)
 
-Copyright (c) 2013-2018 Laurent Cozic
+Copyright (c) 2013-2024 Laurent Cozic
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

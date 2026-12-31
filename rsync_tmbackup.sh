@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-APPNAME=$(basename $0 | sed "s/\.sh$//")
+APPNAME=$(basename "$0" | sed "s/\.sh$//")
 
 # -----------------------------------------------------------------------------
 # Log functions
@@ -32,7 +32,7 @@ trap 'fn_terminate_script' SIGINT
 # Small utility functions for reducing code duplication
 # -----------------------------------------------------------------------------
 fn_display_usage() {
-	echo "Usage: $(basename $0) [OPTION]... <[USER@HOST:]SOURCE> <[USER@HOST:]DESTINATION> [exclude-pattern-file]"
+	echo "Usage: $(basename "$0") [OPTION]... <[USER@HOST:]SOURCE> <[USER@HOST:]DESTINATION> [exclude-pattern-file]"
 	echo ""
 	echo "Options"
 	echo " -p, --port             SSH port."
@@ -46,6 +46,9 @@ fn_display_usage() {
 	echo "                        not be managed by the script - in particular they will not be"
 	echo "                        automatically deleted."
 	echo "                        Default: $LOG_DIR"
+	echo " --log-to-destination   Set the log file directory to the destination directory. If this flag"
+	echo "                        is set, generated files will not be managed by the script - in particular"
+	echo "                        they will not be automatically deleted."
 	echo " --strategy             Set the expiration strategy. Default: \"1:1 30:7 365:30\" means after one"
 	echo "                        day, keep one backup per day. After 30 days, keep one backup every 7 days."
 	echo "                        After 365 days keep one backup every 30 days."
@@ -97,10 +100,10 @@ fn_expire_backups() {
 	local current_timestamp=$EPOCH
 	local last_kept_timestamp=9999999999
 
-		# we will keep requested backup
-		backup_to_keep="$1"
-		# we will also keep the oldest backup
-		oldest_backup_to_keep="$(fn_find_backups | sort | sed -n '1p')"
+	# we will keep requested backup
+	backup_to_keep="$1"
+	# we will also keep the oldest backup
+	oldest_backup_to_keep="$(fn_find_backups | sort | sed -n '1p')"
 
 	# Process each backup dir from the oldest to the most recent
 	for backup_dir in $(fn_find_backups | sort); do
@@ -114,17 +117,17 @@ fn_expire_backups() {
 			continue
 		fi
 
-				if [ "$backup_dir" == "$backup_to_keep" ]; then
-						# this is the latest backup requsted to be kept. We can finish pruning
-						break
-				fi
+		if [ "$backup_dir" == "$backup_to_keep" ]; then
+			# this is the latest backup requsted to be kept. We can finish pruning
+			break
+		fi
 
-				if [ "$backup_dir" == "$oldest_backup_to_keep" ]; then
-					   # We dont't want to delete the oldest backup. It becomes first "last kept" backup
-					   last_kept_timestamp=$backup_timestamp
-					   # As we keep it we can skip processing it and go to the next oldest one in the loop
-					   continue
-				fi
+		if [ "$backup_dir" == "$oldest_backup_to_keep" ]; then
+			# We dont't want to delete the oldest backup. It becomes first "last kept" backup
+			last_kept_timestamp=$backup_timestamp
+			# As we keep it we can skip processing it and go to the next oldest one in the loop
+			continue
+		fi
 
 		# Find which strategy token applies to this particular backup
 		for strategy_token in $(echo $EXPIRATION_STRATEGY | tr " " "\n" | sort -r -n); do
@@ -277,6 +280,7 @@ DEST_FOLDER=""
 EXCLUSION_FILE=""
 LOG_DIR="$HOME/.$APPNAME"
 AUTO_DELETE_LOG="1"
+LOG_TO_DEST="0"
 EXPIRATION_STRATEGY="1:1 30:7 365:30"
 AUTO_EXPIRE="1"
 
@@ -298,7 +302,7 @@ while :; do
 			;;
 		--rsync-get-flags)
 			shift
-			echo $RSYNC_FLAGS
+			echo "$RSYNC_FLAGS"
 			exit
 			;;
 		--rsync-set-flags)
@@ -316,6 +320,10 @@ while :; do
 		--log-dir)
 			shift
 			LOG_DIR="$1"
+			AUTO_DELETE_LOG="0"
+			;;
+		--log-to-destination)
+			LOG_TO_DEST="1"
 			AUTO_DELETE_LOG="0"
 			;;
 		--no-auto-expire)
@@ -439,6 +447,10 @@ MYPID="$$"
 # Create log folder if it doesn't exist
 # -----------------------------------------------------------------------------
 
+if [[ $LOG_TO_DEST == "1" ]]; then
+	LOG_DIR="$DEST_FOLDER/.$APPNAME"
+fi
+
 if [ ! -d "$LOG_DIR" ]; then
 	fn_log_info "Creating log folder in '$LOG_DIR'..."
 	mkdir -- "$LOG_DIR"
@@ -467,9 +479,9 @@ if [ -n "$(fn_find "$INPROGRESS_FILE")" ]; then
 	elif [[ "$OSTYPE" == "netbsd"* ]]; then
 		RUNNINGPID="$(fn_run_cmd "cat $INPROGRESS_FILE")"
 		if ps -axp "$RUNNINGPID" -o "command" | grep "$APPNAME" > /dev/null; then
-						fn_log_error "Previous backup task is still active - aborting."
-						exit 1
-				fi
+			fn_log_error "Previous backup task is still active - aborting."
+			exit 1
+		fi
 	else
 		RUNNINGPID="$(fn_run_cmd "cat $INPROGRESS_FILE")"
 		if ps -p "$RUNNINGPID" -o command | grep "$APPNAME"
@@ -525,13 +537,13 @@ while : ; do
 	# Purge certain old backups before beginning new backup.
 	# -----------------------------------------------------------------------------
 
-		if [ -n "$PREVIOUS_DEST" ]; then
-				# regardless of expiry strategy keep backup used for --link-dest
-				fn_expire_backups "$PREVIOUS_DEST"
-		else
-				# keep latest backup
-				fn_expire_backups "$DEST"
-		fi
+	if [ -n "$PREVIOUS_DEST" ]; then
+		# regardless of expiry strategy keep backup used for --link-dest
+		fn_expire_backups "$PREVIOUS_DEST"
+	else
+		# keep latest backup
+		fn_expire_backups "$DEST"
+	fi
 
 	# -----------------------------------------------------------------------------
 	# Start backup
@@ -613,11 +625,14 @@ while : ; do
 	# -----------------------------------------------------------------------------
 	# Add symlink to last backup
 	# -----------------------------------------------------------------------------
+	if [ "$EXIT_CODE" = 0 ]; then
+		# Create the latest symlink only when rsync succeeded
+		fn_rm_file "$DEST_FOLDER/latest"
+		fn_ln "$(basename -- "$DEST")" "$DEST_FOLDER/latest"
 
-	fn_rm_file "$DEST_FOLDER/latest"
-	fn_ln "$(basename -- "$DEST")" "$DEST_FOLDER/latest"
-
-	fn_rm_file "$INPROGRESS_FILE"
+		# Remove .inprogress file only when rsync succeeded
+		fn_rm_file "$INPROGRESS_FILE"
+	fi
 
 	exit $EXIT_CODE
 done
